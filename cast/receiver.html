@@ -280,7 +280,7 @@ ctx.addCustomMessageListener(NS,ev=>{
     owner=ev.senderId}
   if(m.type==='card')card(m);
   else if(m.type==='presentation')pres(m);
-  else if(m.type==='say_start'){if(typeof m.id!=='string'||m.id.length>40||!Number.isInteger(m.chunks)||m.chunks<1||m.chunks>100)return reply('say_error',{id:String(m.id).slice(0,40),error:'bad say_start'});const ks=Object.keys(incoming);if(ks.length>=2)delete incoming[ks[0]];incoming[m.id]={parts:[],n:m.chunks,via:m.via,fmt:m.fmt}};
+  else if(m.type==='say_start'){if(typeof m.id!=='string'||m.id.length>40||!Number.isInteger(m.chunks)||m.chunks<1||m.chunks>100)return reply('say_error',{id:String(m.id).slice(0,40),error:'bad say_start'});const ks=Object.keys(incoming);if(ks.length>=2)delete incoming[ks[0]];incoming[m.id]={parts:[],n:m.chunks,via:m.via,fmt:m.fmt}}
   else if(m.type==='say_chunk'&&incoming[m.id]&&Number.isInteger(m.n)&&m.n>=0&&m.n<incoming[m.id].n&&typeof m.data==='string'&&m.data.length<=8200){incoming[m.id].parts[m.n]=m.data;reply('say_chunk_seen',{id:m.id,n:m.n,len:String(m.data||'').length})}
   else if(m.type==='say_end'){const q=incoming[m.id];const got=q?q.parts.filter(Boolean).length:0;reply('say_end_seen',{id:m.id,parts:got,expected:q?q.n:0});if(q&&got!==q.n){delete incoming[m.id];reply('say_error',{id:m.id,error:'only '+got+' of '+q.n+' chunks arrived'})}else sayEnd(m.id)}
   else if(m.type==='audiotest')audiotest();
