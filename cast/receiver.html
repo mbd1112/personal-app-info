@@ -201,6 +201,7 @@ function pres(m){
 let ac=null,incoming={},an=null,lvlTimer=null;
 async function sayEnd(id){
   const s=incoming[id];delete incoming[id];if(!s)return;
+  if(s.via==='player'){try{const bin=atob(s.parts.join('')),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);playBlob(URL.createObjectURL(new Blob([u],{type:'audio/wav'})),id)}catch(e){reply('say_error',{id,error:String(e).slice(0,120)})}return}
   try{
     ac=ac||new (window.AudioContext||window.webkitAudioContext)();
     reply('say_ctx',{state:ac.state});if(ac.state==='suspended')await Promise.race([ac.resume(),new Promise((_,j)=>setTimeout(()=>j(new Error('AudioContext.resume() hung, state '+ac.state)),3000))]);
@@ -222,6 +223,7 @@ function bytesToB64(u){let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCha
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const timeout=(p,ms,label)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(new Error(label+' did not finish in '+ms/1000+' s (hung)')),ms))]);
 function sysvol(){try{if(ctx.getSystemVolume){return 'system volume '+JSON.stringify(ctx.getSystemVolume())}}catch(e){return 'system volume error '+e}return 'system volume unknown (no getSystemVolume)'}
+function playBlob(url,id){const pm=ctx.getPlayerManager();const rd=new cast.framework.messages.LoadRequestData();rd.media=new cast.framework.messages.MediaInformation();rd.media.contentId=url;rd.media.contentType='audio/wav';rd.media.streamType=cast.framework.messages.StreamType.BUFFERED;rd.autoplay=true;const p=pm.load(rd);if(p&&p.then)p.then(()=>reply('player_load_ok',{id}),e=>reply('player_load_fail',{id,error:String(e&&e.message||e).slice(0,120)}));else reply('player_load_called',{id})}
 async function audiotest(){
   let box=$('atest');if(!box){box=document.createElement('pre');box.id='atest';box.style.cssText='position:fixed;left:3vw;top:10vh;right:3vw;bottom:4vh;z-index:9;margin:0;padding:2vh 2vw;background:#05090f;border:1px solid #27463f;border-radius:16px;color:#d9e2ef;font:2.4vh/1.4 monospace;white-space:pre-wrap;overflow:hidden';document.body.appendChild(box)}
   box.style.display='block';box.textContent='AUDIO TEST (listen for a beep after each line)\n';
@@ -243,6 +245,15 @@ async function audiotest(){
       try{const a=new Audio();a.src=mk(tone(1.5,1000));a.volume=1;const ev=[];['playing','ended','error','stalled'].forEach(k=>a.addEventListener(k,()=>ev.push(k)));
         await timeout(a.play(),4000,'play()');await wait(1800);out(n,true,'events '+ev.join(',')+(a.error?' mediaError '+a.error.code:''))}catch(e){out(n,false,(e.name?e.name+': ':'')+(e.message||e))}
       await wait(1200)}
+    await wait(1200);
+    say1('5. Cast media player, TV makes its own beep');
+    try{playBlob(URL.createObjectURL(new Blob([tone(1.5,700)],{type:'audio/wav'})),'t5');await wait(2800);out('5 cast player',true,'load requested (see player events sent to the phone)')}catch(e){out('5 cast player',false,e.message||e)}
+    await wait(1200);
+    say1('6. video element playing audio');
+    try{const v=document.createElement('video');v.style.cssText='position:fixed;width:2px;height:2px;left:0;top:0';document.body.appendChild(v);v.src=URL.createObjectURL(new Blob([tone(1.5,900)],{type:'audio/wav'}));await timeout(v.play(),4000,'video play()');await wait(1800);out('6 video element',true,'');v.remove()}catch(e){out('6 video element',false,(e.name?e.name+': ':'')+(e.message||e))}
+    await wait(1200);
+    say1('7. speech synthesis says "Marvin test"');
+    try{if(!window.speechSynthesis)throw new Error('no speechSynthesis');const u=new SpeechSynthesisUtterance('Marvin test');let ev=[];u.onstart=()=>ev.push('start');u.onend=()=>ev.push('end');u.onerror=e=>ev.push('error '+e.error);speechSynthesis.speak(u);await wait(3000);out('7 speech synthesis',true,'events '+ev.join(',')+'; voices '+speechSynthesis.getVoices().length)}catch(e){out('7 speech synthesis',false,e.message||e)}
     say1('Finished. Tell Matt which lines beeped.');
   }catch(e){out('test aborted',false,e.message||e)}
   setTimeout(()=>{box.style.display='none'},60000)
@@ -251,7 +262,7 @@ ctx.addCustomMessageListener(NS,ev=>{
   const m=ev.data||{};
   if(m.type==='card')card(m);
   else if(m.type==='presentation')pres(m);
-  else if(m.type==='say_start')incoming[m.id]={parts:[],n:m.chunks};
+  else if(m.type==='say_start')incoming[m.id]={parts:[],n:m.chunks,via:m.via};
   else if(m.type==='say_chunk'&&incoming[m.id]){incoming[m.id].parts[m.n]=m.data;reply('say_chunk_seen',{id:m.id,n:m.n,len:String(m.data||'').length})}
   else if(m.type==='say_end'){const q=incoming[m.id];const got=q?q.parts.filter(Boolean).length:0;reply('say_end_seen',{id:m.id,parts:got,expected:q?q.n:0});if(q&&got!==q.n){delete incoming[m.id];reply('say_error',{id:m.id,error:'only '+got+' of '+q.n+' chunks arrived'})}else sayEnd(m.id)}
   else if(m.type==='audiotest')audiotest();
