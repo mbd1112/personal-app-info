@@ -6,19 +6,18 @@ button{font-size:18px;padding:14px 20px;margin:6px 6px 6px 0;border-radius:999px
 google-cast-launcher{display:inline-block;width:44px;height:44px;--connected-color:#6ee7c8;--disconnected-color:#9fb0c6;vertical-align:middle}
 pre{background:#111b2b;border-radius:12px;padding:12px;white-space:pre-wrap;min-height:120px}.m{color:#9fb0c6}</style></head><body>
 <h2>Marvin Cast sender (test page)</h2>
-<p class="m">Holds no private data. Needs the Cast app ID from the Cast console: open this page as <code>?app=XXXXXXXX</code>.
+<p class="m">Holds no private data. Uses the Marvin screen receiver (app ID built in; add <code>?app=OTHERID</code> to use another).
 Test cards are made-up text. Anything marked email, diary, notes or reminders is refused here and again on the TV.</p>
 <google-cast-launcher></google-cast-launcher>
 <div>
 <button id="b1">Send test card</button><button id="b2">Send test voice (beeps)</button><button id="b3">Try a blocked card</button><button id="b5">Send test presentation</button><button id="b4">Clear</button>
 </div><pre id="log">Waiting for the Cast framework…</pre>
 <script>
-const NS='urn:x-cast:marvin.screen',APP=new URLSearchParams(location.search).get('app');
+const NS='urn:x-cast:marvin.screen',APP=new URLSearchParams(location.search).get('app')||'D076792A';
 const BLOCKED=/^(email|mail|diary|calendar|notes?|reminders?|private)$/i;
 const log=t=>{const l=document.getElementById('log');l.textContent=new Date().toLocaleTimeString()+'  '+t+'\n'+l.textContent};
 window.__onGCastApiAvailable=ok=>{
   if(!ok)return log('Cast framework not available (needs Chrome, and an https page or localhost).');
-  if(!APP)return log('No app ID: add ?app=YOUR_APP_ID to the address.');
   cast.framework.CastContext.getInstance().setOptions({receiverApplicationId:APP,autoJoinPolicy:chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED});
   log('Ready. Tap the Cast button, choose the TV.');
 };
