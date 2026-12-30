@@ -201,6 +201,17 @@ function pres(m){
 let ac=null,incoming={},an=null,lvlTimer=null;
 async function sayEnd(id){
   const s=incoming[id];delete incoming[id];if(!s)return;
+  if(s.via!=='webaudio'&&s.via!=='player'){ // default: plain audio element on a blob URL (the one route proven to make sound on this TV); no WebAudio, so the globe pulses from a timer
+    try{const bin=atob(s.parts.join('')),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+      const mime=s.fmt==='mp3'?'audio/mpeg':'audio/wav',a=new Audio();a.src=URL.createObjectURL(new Blob([u],{type:mime}));a.volume=1;
+      const t0=performance.now();let pt=null;
+      const stop=()=>{clearInterval(pt);big.setLevel(0);mini.setLevel(0);gstate('idle');status($('idle').classList.contains('hide')?'Showing':'Ready');try{URL.revokeObjectURL(a.src)}catch(e){}};
+      a.onended=()=>{stop();reply('say_done',{id})};a.onerror=()=>{stop();reply('say_error',{id,error:'audio element error '+(a.error?a.error.code:'?')+' '+(a.error&&a.error.message||'')})};
+      await a.play();gstate('speaking');status('Speaking');
+      pt=setInterval(()=>{const x=performance.now()-t0,l=.45+.35*Math.sin(x/90)*Math.sin(x/230);big.setLevel(l);mini.setLevel(l)},60);
+      reply('say_started',{id,bytes:u.length,fmt:s.fmt||'wav',route:'audio element'})}
+    catch(e){reply('say_error',{id,error:((e&&e.name)?e.name+': ':'')+String(e&&e.message||e).slice(0,100)});gstate('idle')}
+    return}
   if(s.via==='player'){try{const bin=atob(s.parts.join('')),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);playBlob(URL.createObjectURL(new Blob([u],{type:'audio/wav'})),id)}catch(e){reply('say_error',{id,error:String(e).slice(0,120)})}return}
   try{
     ac=ac||new (window.AudioContext||window.webkitAudioContext)();
@@ -262,7 +273,7 @@ ctx.addCustomMessageListener(NS,ev=>{
   const m=ev.data||{};
   if(m.type==='card')card(m);
   else if(m.type==='presentation')pres(m);
-  else if(m.type==='say_start')incoming[m.id]={parts:[],n:m.chunks,via:m.via};
+  else if(m.type==='say_start')incoming[m.id]={parts:[],n:m.chunks,via:m.via,fmt:m.fmt};
   else if(m.type==='say_chunk'&&incoming[m.id]){incoming[m.id].parts[m.n]=m.data;reply('say_chunk_seen',{id:m.id,n:m.n,len:String(m.data||'').length})}
   else if(m.type==='say_end'){const q=incoming[m.id];const got=q?q.parts.filter(Boolean).length:0;reply('say_end_seen',{id:m.id,parts:got,expected:q?q.n:0});if(q&&got!==q.n){delete incoming[m.id];reply('say_error',{id:m.id,error:'only '+got+' of '+q.n+' chunks arrived'})}else sayEnd(m.id)}
   else if(m.type==='audiotest')audiotest();
