@@ -136,7 +136,10 @@ const IMG_OK=u=>typeof u==='string'&&(/^https:\/\/upload\.wikimedia\.org\//.test
 // dev stub: only used when the Cast framework is missing (testing outside a TV)
 if(!window.cast){const L={};window.__listeners=L;window.cast={framework:{CastReceiverContext:{getInstance:()=>({addCustomMessageListener:(n,f)=>{L.m=f},sendCustomMessage(){},addEventListener(){},start(){},stop(){}})},CastReceiverOptions:function(){},system:{EventType:{}}}}}
 const ctx=cast.framework.CastReceiverContext.getInstance();
-function reply(type,x){try{ctx.sendCustomMessage(NS,undefined,Object.assign({type},x||{}))}catch(e){}}
+// Only one phone at a time may drive the screen: the first sender to send content owns it until it disconnects or the screen goes idle.
+// Replies go to that sender only, never broadcast to other devices on the Wi-Fi.
+let owner=null,lastSender=null;
+function reply(type,x){try{ctx.sendCustomMessage(NS,owner||lastSender||undefined,Object.assign({type},x||{}))}catch(e){}}
 function text(el,v,max){el.textContent=String(v==null?'':v).slice(0,max||600)}
 function tick(){const n=new Date();$('time').textContent=n.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});$('pclock').textContent=$('time').textContent;$('date').textContent=n.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}
 tick();setInterval(tick,15000);
@@ -149,7 +152,7 @@ let sayT=null;
 function say(t,secs){if(!t)return;text($('say-t'),t,300);$('say').style.opacity=1;clearTimeout(sayT);sayT=setTimeout(()=>{$('say').style.opacity=0},(secs||9)*1000)}
 // views: idle globe, card, presentation
 let idleT=null,cycT=null,aborted=0;
-function toIdle(){clearTimeout(idleT);clearTimeout(cycT);aborted++;$('pres').classList.remove('on');$('item').classList.add('hide');$('idle').classList.remove('hide');status('Ready')}
+function toIdle(){owner=null;clearTimeout(idleT);clearTimeout(cycT);aborted++;$('pres').classList.remove('on');$('item').classList.add('hide');$('idle').classList.remove('hide');status('Ready')}
 function armIdle(ms){clearTimeout(idleT);idleT=setTimeout(toIdle,ms)}
 function card(m){
   if(BLOCKED.test(m.kind||'')){return reply('ack',{ok:false,why:'blocked kind'})}
@@ -271,10 +274,14 @@ async function audiotest(){
 }
 ctx.addCustomMessageListener(NS,ev=>{
   const m=ev.data||{};
+  lastSender=ev.senderId;
+  if(/^(card|presentation|say_start|say_chunk|say_end|caption|audiotest|clear)$/.test(String(m.type||''))){
+    if(owner&&owner!==ev.senderId){try{ctx.sendCustomMessage(NS,ev.senderId,{type:'busy'})}catch(e){}return}
+    owner=ev.senderId}
   if(m.type==='card')card(m);
   else if(m.type==='presentation')pres(m);
-  else if(m.type==='say_start')incoming[m.id]={parts:[],n:m.chunks,via:m.via,fmt:m.fmt};
-  else if(m.type==='say_chunk'&&incoming[m.id]){incoming[m.id].parts[m.n]=m.data;reply('say_chunk_seen',{id:m.id,n:m.n,len:String(m.data||'').length})}
+  else if(m.type==='say_start'){if(typeof m.id!=='string'||m.id.length>40||!Number.isInteger(m.chunks)||m.chunks<1||m.chunks>100)return reply('say_error',{id:String(m.id).slice(0,40),error:'bad say_start'});const ks=Object.keys(incoming);if(ks.length>=2)delete incoming[ks[0]];incoming[m.id]={parts:[],n:m.chunks,via:m.via,fmt:m.fmt}};
+  else if(m.type==='say_chunk'&&incoming[m.id]&&Number.isInteger(m.n)&&m.n>=0&&m.n<incoming[m.id].n&&typeof m.data==='string'&&m.data.length<=8200){incoming[m.id].parts[m.n]=m.data;reply('say_chunk_seen',{id:m.id,n:m.n,len:String(m.data||'').length})}
   else if(m.type==='say_end'){const q=incoming[m.id];const got=q?q.parts.filter(Boolean).length:0;reply('say_end_seen',{id:m.id,parts:got,expected:q?q.n:0});if(q&&got!==q.n){delete incoming[m.id];reply('say_error',{id:m.id,error:'only '+got+' of '+q.n+' chunks arrived'})}else sayEnd(m.id)}
   else if(m.type==='audiotest')audiotest();
   else if(m.type==='caption')say(m.text,m.seconds);
@@ -283,7 +290,7 @@ ctx.addCustomMessageListener(NS,ev=>{
 });
 if(cast.framework.system.EventType.SENDER_CONNECTED){
   ctx.addEventListener(cast.framework.system.EventType.SENDER_CONNECTED,()=>status('Ready'));
-  ctx.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED,()=>{status('Disconnected');setTimeout(()=>{try{ctx.stop()}catch(e){}},30000)});
+  ctx.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED,e=>{if(!e||!e.senderId||e.senderId===owner)owner=null;status('Disconnected');setTimeout(()=>{try{ctx.stop()}catch(e){}},30000)});
 }
 status('Ready');
 // Cast's own media player test: sender loads media 'marvin:beep' (made here, played as a blob URL) or a small data: URL
