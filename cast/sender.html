@@ -11,7 +11,7 @@ Test cards are made-up text. Anything marked email, diary, notes or reminders is
 <div id="st">Starting…</div>
 <button id="b0">Cast to TV</button><google-cast-launcher></google-cast-launcher>
 <div>
-<button id="b1">Send test card</button><button id="b2">Send test voice (beeps)</button><button id="b3">Try a blocked card</button><button id="b5">Send test presentation</button><button id="b6">TV sound test (no data sent)</button><button id="b7">Sound via Cast media player</button><button id="b4">Clear</button>
+<button id="b1">Send test card</button><button id="b2">Send test voice (beeps)</button><button id="b3">Try a blocked card</button><button id="b5">Send test presentation</button><button id="b6">TV sound test (no data sent)</button><button id="b8">Voice (chunks) via Cast media player</button><button id="b9">RUN ALL SOUND TESTS</button><button id="b7">Sound via Cast media player</button><button id="b4">Clear</button>
 </div><pre id="log"></pre>
 <script>
 const NS='urn:x-cast:marvin.screen',APP=new URLSearchParams(location.search).get('app')||'D076792A';
@@ -54,15 +54,15 @@ function wav(){ // 3 seconds of rising beeps, 16-bit mono 16 kHz, made here. Pro
   for(let i=0;i<n;i++){const t=i/r,f=440+((t*3)|0)*220,on=(t*4)%1<.7;v.setInt16(44+i*2,on?Math.sin(2*Math.PI*f*t)*9000:0,true)}
   return new Uint8Array(b)}
 function b64(u){let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)}
-async function say(){const s=sess();if(!s)return log('Not connected to a TV.');listen();
+async function say(via){const s=sess();if(!s)return log('Not connected to a TV.');listen();
   const all=b64(wav()),id='t'+Date.now(),size=8000,parts=[];for(let i=0;i<all.length;i+=size)parts.push(all.slice(i,i+size));
   log('voice: '+all.length+' chars in '+parts.length+' chunks of up to '+size);
-  if(!await send({type:'say_start',id,chunks:parts.length}))return log('Stopped: say_start failed');
+  if(!await send({type:'say_start',id,chunks:parts.length,via:via||undefined}))return log('Stopped: say_start failed');
   for(let i=0;i<parts.length;i++){let ok=await send({type:'say_chunk',id,n:i,data:parts[i]});if(!ok){await new Promise(r=>setTimeout(r,300));ok=await send({type:'say_chunk',id,n:i,data:parts[i]})}
     if(!ok)return log('Stopped: chunk '+(i+1)+' of '+parts.length+' would not send, so nothing will play')}
   log('all '+parts.length+' chunks sent');await send({type:'say_end',id})}
 b1.onclick=()=>{listen();send({type:'card',kind:'Test',title:'Marvin cast test',body:'If you can read this on the TV, the Cast connection works. This is made-up text.',heard:'Marvin, test the screen.',reply:'Loud and clear.'})};
-b2.onclick=say;
+b2.onclick=()=>say();
 b3.onclick=()=>send({type:'card',kind:'email',title:'x',body:'x'});
 b5.onclick=()=>{listen();send({type:'presentation',id:'t1',kind:'Test',heard:'Marvin, test the screens.',reply:'Two made-up scenes.',panels:[{id:1,kind:'text',label:'Made up',text:'Scene one: plain text.'},{id:2,kind:'number',label:'Number',value:'42',unit:'units',line:'Made-up number'},{id:3,kind:'text',label:'Made up',text:'Scene two: second slide, appears after 12 seconds.'}],scenes:[{panels:[1,2]},{panels:[3]}]})};
 b6.onclick=()=>{listen();send({type:'audiotest'})};
@@ -81,6 +81,17 @@ b7.onclick=async()=>{listen();
   await loadMedia('Media player test 1 (TV makes its own beep)','marvin:beep');
   await new Promise(r=>setTimeout(r,4000));
   await loadMedia('Media player test 2 (beep sent as data URL)','data:audio/wav;base64,'+b64(wav8()))};
+b8.onclick=()=>say('player');
+b9.onclick=async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));listen();
+  log('ALL TESTS: step 1 of 4, the TV runs its own sound tests (about 40 s). Listen and read the TV screen.');
+  await send({type:'audiotest'});await w(45000);
+  log('ALL TESTS: step 2 of 4, Cast media player with a beep from the TV and from a data URL');
+  await b7.onclick();await w(4000);
+  log('ALL TESTS: step 3 of 4, voice in chunks through the normal route');
+  await say();await w(6000);
+  log('ALL TESTS: step 4 of 4, voice in chunks through the Cast media player');
+  await say('player');await w(6000);
+  log('ALL TESTS finished. Tell Marvin which beeps you heard (steps 1 to 4) and copy this log.')};
 b4.onclick=()=>send({type:'clear'});
 </script>
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
