@@ -11,7 +11,7 @@ Test cards are made-up text. Anything marked email, diary, notes or reminders is
 <div id="st">Starting…</div>
 <button id="b0">Cast to TV</button><google-cast-launcher></google-cast-launcher>
 <div>
-<button id="b1">Send test card</button><button id="b2">Send test voice (beeps)</button><button id="b3">Try a blocked card</button><button id="b5">Send test presentation</button><button id="b6">TV sound test (no data sent)</button><button id="b8">Voice (chunks) via Cast media player</button><button id="b9">RUN ALL SOUND TESTS</button><button id="b7">Sound via Cast media player</button><button id="b4">Clear</button>
+<button id="b1">Send test card</button><button id="b2">Send test voice (beeps)</button><button id="b3">Try a blocked card</button><button id="b5">Send test presentation</button><button id="b6">TV sound test (no data sent)</button><button id="b10">VOICE TEST 1: WAV in chunks, audio element</button><button id="b11">VOICE TEST 2: MP3 in chunks, audio element</button><button id="b8">Voice (chunks) via Cast media player</button><button id="b9">RUN ALL SOUND TESTS</button><button id="b7">Sound via Cast media player</button><button id="b4">Clear</button>
 </div><pre id="log"></pre>
 <script>
 const NS='urn:x-cast:marvin.screen',APP=new URLSearchParams(location.search).get('app')||'D076792A';
@@ -54,10 +54,11 @@ function wav(){ // 3 seconds of rising beeps, 16-bit mono 16 kHz, made here. Pro
   for(let i=0;i<n;i++){const t=i/r,f=440+((t*3)|0)*220,on=(t*4)%1<.7;v.setInt16(44+i*2,on?Math.sin(2*Math.PI*f*t)*9000:0,true)}
   return new Uint8Array(b)}
 function b64(u){let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)}
-async function say(via){const s=sess();if(!s)return log('Not connected to a TV.');listen();
-  const all=b64(wav()),id='t'+Date.now(),size=8000,parts=[];for(let i=0;i<all.length;i+=size)parts.push(all.slice(i,i+size));
+const MP3B64='/+MYxAANAALmWUEIArbbaHtvwAfB8HwfAgIAgCBwuD4Ph+IAQBCsHw+U4Pyf+H+Udz/R/g4CDigIA+flwIGOH+g4bDYd/xqI/+MYxAcOeUKgAYegAaPDb/EYdEUFv+TQ5whYPxAxxcBiVxygAHwIjXHwATGAaIENHNHNMi8XkUb/3/MVBUUkFP//////pG4W/+MYxAgMCPJAAdbIAEoqIZyBgcA+BQCAGCcRAGW9aQGfHiIGWAkYGOQM4XYzw26jZCK33W7V////9f/yMGwBNoKOoUAWMA8E/+MYxBIQKPIoAFe0wBMDwKgw1zZzyJ1cMXMPcwYAWjAxAvMuTMsGMiFJ0jeW3f/v//o/X2/kPyn/+79q///6///yAKMBx6Wg/+MYxAwN4PIwAFewwIcAOYDgBBgngbmIELAfbCy5jbAuGDaBCYFACxmcAUhRRGeX4f//////9P6a+7sdFRAnHnaZajkCgHTB/+MYxA8OKTJMAAF8hWwTDYlF3AQpRQBqkmyNozMWz1K9yrft0lPUoZVLYtJoRF4xXp2okLVetQD0DJAAOruJiWq0qYmFuviR/+MYxBEQmWrRuAI0c4EoQCcc7pMK1WiPDcWtMlXEX4M27OgeQ5sKcF3oFk8UjcrmLtazfvW8CMEYkL0yLNUqAz93//+yzXG5/+MYxAkMuUZ4QAG6caiSEiQI8w+LKNEiE0UjTjRQETQfN5WvLCppEjbhKGsocuGI3GJfSbiLU3//mf/xx/2+j/ULd9v1/CL6/+MYxBEMa2YIAD3PALgy4G/f9/yH6/3+VM/T8Uf/0b9/2/X//f9voDv9/0/KMgA3/b9f1/Gfnb6v+APff/+EW4EGUM31//7//+MYxBoMGw4NQC3O5LP9X/GP2/P//o37//0///0b6hTndXIVFIh/r8X6/r5r5/yS76/1fhFgjBkbt+37/l/T+/0L+/7f2+jf/+MYxCQLuw4QyA3KyP/+f9f/6P9AF/8gtYe34//////MY3gwAApjZf8wwz4jhqjfnnv/+eeg/H57QAyAGZj4Yf4B4A7M/Mf4/+MYxDAR0ZrYeUFQAwMgBkcfDH8AOgDo58MfwA8A+O/M/5PAKgJBJINR4fG3+Ojg1Hv8RxsIoQf5OkCIeTwyozn/5VGWF+RI/+MYxCMV8eKYyYeQACzoNICzoYl10TJJ/8SoqCyh8pkFI5Anij///rLpko2MVmpko2R//JBQCkgoBSX/+FDQaAxqTEFNRTMu/+MYxAYAAANIAcAAADEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq';
+async function say(via,fmt,size){const s=sess();if(!s)return log('Not connected to a TV.');listen();
+  size=size||8000;const all=fmt==='mp3'?MP3B64:b64(wav()),id='t'+Date.now(),parts=[];for(let i=0;i<all.length;i+=size)parts.push(all.slice(i,i+size));
   log('voice: '+all.length+' chars in '+parts.length+' chunks of up to '+size);
-  if(!await send({type:'say_start',id,chunks:parts.length,via:via||undefined}))return log('Stopped: say_start failed');
+  if(!await send({type:'say_start',id,chunks:parts.length,via:via||undefined,fmt:fmt||undefined}))return log('Stopped: say_start failed');
   for(let i=0;i<parts.length;i++){let ok=await send({type:'say_chunk',id,n:i,data:parts[i]});if(!ok){await new Promise(r=>setTimeout(r,300));ok=await send({type:'say_chunk',id,n:i,data:parts[i]})}
     if(!ok)return log('Stopped: chunk '+(i+1)+' of '+parts.length+' would not send, so nothing will play')}
   log('all '+parts.length+' chunks sent');await send({type:'say_end',id})}
@@ -81,6 +82,8 @@ b7.onclick=async()=>{listen();
   await loadMedia('Media player test 1 (TV makes its own beep)','marvin:beep');
   await new Promise(r=>setTimeout(r,4000));
   await loadMedia('Media player test 2 (beep sent as data URL)','data:audio/wav;base64,'+b64(wav8()))};
+b10.onclick=()=>say();
+b11.onclick=()=>say(undefined,'mp3',500);
 b8.onclick=()=>say('player');
 b9.onclick=async()=>{const w=ms=>new Promise(r=>setTimeout(r,ms));listen();
   log('ALL TESTS: step 1 of 4, the TV runs its own sound tests (about 40 s). Listen and read the TV screen.');
