@@ -4,11 +4,12 @@
 <style>body{margin:0;padding:20px;background:#0a111d;color:#e8eef7;font-family:system-ui,sans-serif}
 button{font-size:18px;padding:14px 20px;margin:6px 6px 6px 0;border-radius:999px;border:1px solid #2d4163;background:#111b2b;color:#e8eef7}
 google-cast-launcher{display:inline-block;width:44px;height:44px;--connected-color:#6ee7c8;--disconnected-color:#9fb0c6;vertical-align:middle}
-pre{background:#111b2b;border-radius:12px;padding:12px;white-space:pre-wrap;min-height:120px}.m{color:#9fb0c6}</style></head><body>
+pre{background:#111b2b;border-radius:12px;padding:12px;white-space:pre-wrap;min-height:120px}.m{color:#9fb0c6}#st{font-size:20px;color:#ffb454;margin:12px 0}</style></head><body>
 <h2>Marvin Cast sender (test page)</h2>
 <p class="m">Holds no private data. Uses the Marvin screen receiver (app ID built in; add <code>?app=OTHERID</code> to use another).
 Test cards are made-up text. Anything marked email, diary, notes or reminders is refused here and again on the TV.</p>
-<google-cast-launcher></google-cast-launcher>
+<div id="st">Starting…</div>
+<button id="b0">Choose a TV</button><google-cast-launcher></google-cast-launcher>
 <div>
 <button id="b1">Send test card</button><button id="b2">Send test voice (beeps)</button><button id="b3">Try a blocked card</button><button id="b5">Send test presentation</button><button id="b4">Clear</button>
 </div><pre id="log">Waiting for the Cast framework…</pre>
@@ -16,11 +17,25 @@ Test cards are made-up text. Anything marked email, diary, notes or reminders is
 const NS='urn:x-cast:marvin.screen',APP=new URLSearchParams(location.search).get('app')||'D076792A';
 const BLOCKED=/^(email|mail|diary|calendar|notes?|reminders?|private)$/i;
 const log=t=>{const l=document.getElementById('log');l.textContent=new Date().toLocaleTimeString()+'  '+t+'\n'+l.textContent};
+const st=t=>{document.getElementById('st').textContent=t};
+let gotCb=false,noDevTimer=null;
+setTimeout(()=>{if(!gotCb)st('The Cast framework did not start. Open this page in the Chrome app itself (not inside another app), with Chrome up to date.')},6000);
 window.__onGCastApiAvailable=ok=>{
-  if(!ok)return log('Cast framework not available (needs Chrome, and an https page or localhost).');
-  cast.framework.CastContext.getInstance().setOptions({receiverApplicationId:APP,autoJoinPolicy:chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED});
-  log('Ready. Tap the Cast button, choose the TV.');
+  gotCb=true;
+  if(!ok){st('Cast is not available in this browser. Open this page in Chrome.');return log('Cast framework not available (needs Chrome, and an https page or localhost).')}
+  const ctx=cast.framework.CastContext.getInstance();
+  ctx.setOptions({receiverApplicationId:APP,autoJoinPolicy:chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED});
+  const show=s=>{clearTimeout(noDevTimer);
+    if(s==='NO_DEVICES_AVAILABLE'){st('Looking for TVs…');noDevTimer=setTimeout(()=>st('No TV found. Check the phone and the TV are on the same Wi-Fi, the TV is on, and that Tailscale or another VPN is not blocking local devices (try turning it off for a moment).'),8000)}
+    else if(s==='NOT_CONNECTED')st('TV found. Tap the Cast icon or Choose a TV.');
+    else if(s==='CONNECTING')st('Connecting to the TV…');
+    else if(s==='CONNECTED')st('Connected. Use the buttons below.');
+    log('state '+s)};
+  ctx.addEventListener(cast.framework.CastContextEventType.CAST_STATE_CHANGED,e=>show(e.castState));
+  show(ctx.getCastState());
+  log('Ready.');
 };
+document.getElementById('b0').onclick=()=>{try{cast.framework.CastContext.getInstance().requestSession().catch(e=>log('picker: '+e))}catch(e){st('Cast is not ready yet. Open this page in Chrome.')}};
 function sess(){return cast.framework.CastContext.getInstance().getCurrentSession()}
 function send(m){const s=sess();if(!s){log('Not connected to a TV.');return}
   if(m.type==='card'&&BLOCKED.test(m.kind||'')){log('Refused here: kind "'+m.kind+'" never goes to a cast screen.');return}
