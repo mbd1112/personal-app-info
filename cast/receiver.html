@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Marvin</title>
+<!-- Marvin Cast receiver. STATIC and PUBLIC: contains no addresses, keys, names or data.
+     Everything it shows is pushed to it by the phone over the Cast connection. -->
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0a111d;color:#e8eef7;font-family:"Segoe UI",Roboto,system-ui,sans-serif;overflow:hidden}
+#app{height:100%;padding:3.5vh 4vw;display:flex;flex-direction:column;gap:3vh}
+.row{display:flex;align-items:center;gap:1.5vw}
+#orb{width:2.4vh;height:2.4vh;border-radius:50%;background:#2d4163}
+#orb.live{background:#6ee7c8;animation:p 1.1s ease-in-out infinite alternate}
+@keyframes p{from{transform:scale(1);opacity:.9}to{transform:scale(1.25);opacity:.4}}
+#name{font-weight:700;font-size:3.4vh;letter-spacing:.18em}
+#status{color:#9fb0c6;font-size:2.4vh}
+#clock{margin-left:auto;font-size:6vh;font-weight:500}
+#main{flex:1;display:flex;gap:3vw;min-height:0}
+.card{background:#111b2b;border:1px solid #223149;border-radius:2.4vh;padding:3vh 2.6vw;display:flex;flex-direction:column;gap:2vh;min-width:0}
+#heard,#reply{font-size:3.2vh;line-height:1.35}
+.lbl{font-size:1.8vh;letter-spacing:.14em;color:#9fb0c6;text-transform:uppercase}
+#picture{flex:1;border-radius:2vh;background:#16233a center/cover no-repeat;min-height:0}
+#title{font-size:5.6vh;font-weight:600}
+#body{font-size:3.4vh;line-height:1.4}
+.hide{display:none!important}
+#pres{flex:1;display:flex;flex-direction:column;gap:2vh;min-height:0}
+#scene{flex:1;display:grid;grid-template-columns:repeat(auto-fit,minmax(24vw,1fr));gap:2vh;min-height:0;align-content:stretch}
+.win{background:#16233a;border-radius:2vh;padding:2.4vh 1.6vw;display:flex;flex-direction:column;gap:1.2vh;min-width:0;min-height:0;overflow:hidden;font-size:3vh;line-height:1.35}
+.win.photo{padding:0}.win.photo img{width:100%;flex:1;min-height:0;object-fit:cover}.win.photo .cap{padding:0 1.2vw 1.4vh;font-size:2.2vh;color:#9fb0c6}
+.win .wl{font-size:1.8vh;letter-spacing:.14em;color:#9fb0c6;text-transform:uppercase}
+.win .num{font-size:9vh;font-weight:500;line-height:1}.win .num small{font-size:3vh;color:#9fb0c6}
+#dots{display:flex;gap:1vh;justify-content:center}#dots i{width:1.2vh;height:1.2vh;border-radius:50%;background:#2d4163}#dots i.on{background:#6ee7c8}
+#left{flex:1 1 34%}#right{flex:2 1 60%}
+</style></head><body><div id="app">
+<div class="row"><div id="orb"></div><div id="name">MARVIN</div><div id="status">Connecting…</div><div id="clock"></div></div>
+<div id="main">
+ <div class="card" id="left"><div class="lbl">Conversation</div><div id="heard" class="hide"></div><div id="reply" style="color:#6ee7c8"></div></div>
+ <div class="card" id="right"><div class="lbl" id="kind">Marvin</div><div id="title"></div><div id="picture" class="hide"></div><div id="body"></div>
+  <div id="pres" class="hide"><div id="scene"></div><div id="dots"></div></div></div>
+</div></div>
+<script src="//www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+<script>
+const NS='urn:x-cast:marvin.screen';
+// Defence in depth: the sender already filters these, the receiver refuses them again.
+const BLOCKED=/^(email|mail|diary|calendar|notes?|note|reminders?|private)$/i;
+const $=id=>document.getElementById(id);
+const ctx=cast.framework.CastReceiverContext.getInstance();
+let ac=null, last=Date.now(), incoming={};
+function clock(){$('clock').textContent=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}
+clock();setInterval(clock,15000);
+function status(t,live){$('status').textContent=t;$('orb').className=live?'live':''}
+function text(el,v,max){el.textContent=String(v==null?'':v).slice(0,max||600)}
+const IMG_OK=u=>typeof u==='string'&&(/^https:\/\/upload\.wikimedia\.org\//.test(u)||/^https:\/\/ichef\.bbci\.co\.uk\//.test(u));
+let presTimer=null;
+function showCard(on){['title','picture','body'].forEach(i=>{if(!on)$(i).classList.add('hide');else if(i!=='picture')$(i).classList.remove('hide')});$('pres').classList.toggle('hide',on)}
+// Presentation: same format as Marvin's /presentation/last: {id, panels:[{id,kind:photo|number|text,label,text,line,image_url,caption,source,value,unit}], scenes:[{panels:[ids]}]}
+function pres(m){
+  clearInterval(presTimer);
+  const by={};(Array.isArray(m.panels)?m.panels:[]).slice(0,12).forEach(p=>{if(p&&p.id!=null&&!BLOCKED.test(p.kind||'')&&!BLOCKED.test(p.label||''))by[p.id]=p});
+  let scenes=(Array.isArray(m.scenes)?m.scenes:[]).map(sc=>(Array.isArray(sc.panels)?sc.panels:[]).map(i=>by[i]).filter(Boolean)).filter(a=>a.length);
+  if(!scenes.length)scenes=[Object.values(by).slice(0,6)];
+  scenes=scenes.slice(0,6).filter(a=>a.length);
+  if(!scenes.length)return reply('ack',{ok:false,why:'empty'});
+  showCard(false);text($('kind'),m.kind||'Marvin',40);
+  if(m.heard){text($('heard'),m.heard,200);$('heard').classList.remove('hide')}text($('reply'),m.reply,400);
+  const dots=$('dots');dots.textContent='';scenes.forEach(()=>dots.appendChild(document.createElement('i')));
+  let i=0;
+  const draw=()=>{
+    const sc=$('scene');sc.textContent='';
+    for(const p of scenes[i]){
+      const w=document.createElement('div');w.className='win';
+      if(p.label){const l=document.createElement('div');l.className='wl';l.textContent=String(p.label).slice(0,60);w.appendChild(l)}
+      if(p.kind==='photo'&&IMG_OK(p.image_url)){w.classList.add('photo');const im=document.createElement('img');im.referrerPolicy='no-referrer';im.src=p.image_url;im.onerror=()=>w.remove();w.appendChild(im);
+        if(p.caption||p.source){const c=document.createElement('div');c.className='cap';c.textContent=String(p.caption||'').slice(0,160)+(p.source?(p.caption?' · ':'')+String(p.source).slice(0,60):'');w.appendChild(c)}}
+      else if(p.kind==='number'){const n=document.createElement('div');n.className='num';n.textContent=String(p.value==null?'':p.value).slice(0,20);if(p.unit){const u=document.createElement('small');u.textContent=' '+String(p.unit).slice(0,12);n.appendChild(u)}w.appendChild(n);if(p.line){const d=document.createElement('div');d.style.color='#9fb0c6';d.textContent=String(p.line).slice(0,120);w.appendChild(d)}}
+      else{const t=document.createElement('div');t.textContent=String(p.text||p.line||'').slice(0,500);w.appendChild(t)}
+      sc.appendChild(w)}
+    [...dots.children].forEach((d,k)=>d.className=k===i?'on':'')};
+  draw();status('Answering',true);last=Date.now();reply('ack',{ok:true,scenes:scenes.length});
+  if(scenes.length>1)presTimer=setInterval(()=>{i=(i+1)%scenes.length;draw()},12000)
+}
+function card(m){
+  clearInterval(presTimer);showCard(true);
+  if(BLOCKED.test(m.kind||'')){return reply('ack',{ok:false,why:'blocked kind'})}
+  text($('kind'),m.kind||'Marvin',40);text($('title'),m.title,120);text($('body'),m.body,700);
+  const p=$('picture');
+  if(IMG_OK(m.image)){p.style.backgroundImage='url("'+m.image.replace(/"/g,'%22')+'")';p.classList.remove('hide')}else p.classList.add('hide');
+  if(m.heard){text($('heard'),m.heard,200);$('heard').classList.remove('hide')}else $('heard').classList.add('hide');
+  text($('reply'),m.reply,400);status('Answering',true);last=Date.now();reply('ack',{ok:true})
+}
+function reply(type,x){try{ctx.sendCustomMessage(NS,undefined,Object.assign({type},x||{}))}catch(e){}}
+// Voice: audio arrives as base64 chunks (each message must stay under 64 KB), is joined, decoded and played here.
+async function sayEnd(id){
+  const s=incoming[id];delete incoming[id];if(!s)return;
+  try{
+    ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+    if(ac.state==='suspended')await ac.resume();
+    const bin=atob(s.parts.join('')),buf=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)buf[i]=bin.charCodeAt(i);
+    const audio=await ac.decodeAudioData(buf.buffer);
+    const src=ac.createBufferSource();src.buffer=audio;src.connect(ac.destination);
+    status('Speaking',true);src.onended=()=>{status('Ready',false);reply('say_done',{id})};src.start();
+    reply('say_started',{id,seconds:audio.duration})
+  }catch(e){reply('say_error',{id,error:String(e).slice(0,120)});status('Ready',false)}
+}
+ctx.addCustomMessageListener(NS,ev=>{
+  const m=ev.data||{};
+  if(m.type==='card')card(m);
+  else if(m.type==='presentation')pres(m);
+  else if(m.type==='say_start')incoming[m.id]={parts:[],n:m.chunks};
+  else if(m.type==='say_chunk'&&incoming[m.id])incoming[m.id].parts[m.n]=m.data;
+  else if(m.type==='say_end')sayEnd(m.id);
+  else if(m.type==='clear'){clearInterval(presTimer);showCard(true);text($('title'),'');text($('body'),'');text($('reply'),'');$('picture').classList.add('hide');status('Ready',false)}
+  else if(m.type==='ping')reply('pong',{t:m.t});
+});
+ctx.addEventListener(cast.framework.system.EventType.SENDER_CONNECTED,()=>status('Ready',false));
+ctx.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED,()=>{status('Disconnected',false);setTimeout(()=>{try{ctx.stop()}catch(e){}},30000)});
+const opts=new cast.framework.CastReceiverOptions();
+opts.disableIdleTimeout=false;opts.maxInactivity=3600; // development value; lower for the published receiver
+ctx.start(opts);
+</script></body></html>
