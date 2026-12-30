@@ -221,6 +221,7 @@ function tone(sec,hz){const r=16000,n=Math.floor(r*sec),b=new ArrayBuffer(44+n*2
 function bytesToB64(u){let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)}
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const timeout=(p,ms,label)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(new Error(label+' did not finish in '+ms/1000+' s (hung)')),ms))]);
+function sysvol(){try{if(ctx.getSystemVolume){return 'system volume '+JSON.stringify(ctx.getSystemVolume())}}catch(e){return 'system volume error '+e}return 'system volume unknown (no getSystemVolume)'}
 async function audiotest(){
   let box=$('atest');if(!box){box=document.createElement('pre');box.id='atest';box.style.cssText='position:fixed;left:3vw;top:10vh;right:3vw;bottom:4vh;z-index:9;margin:0;padding:2vh 2vw;background:#05090f;border:1px solid #27463f;border-radius:16px;color:#d9e2ef;font:2.4vh/1.4 monospace;white-space:pre-wrap;overflow:hidden';document.body.appendChild(box)}
   box.style.display='block';box.textContent='AUDIO TEST (listen for a beep after each line)\n';
@@ -230,6 +231,7 @@ async function audiotest(){
     const A=window.AudioContext||window.webkitAudioContext;
     out('environment',true,'AudioContext '+(A?'yes':'NO')+'; speechSynthesis '+(window.speechSynthesis?speechSynthesis.getVoices().length+' voices':'no')+'; wav '+(document.createElement('audio').canPlayType('audio/wav')||'no')+'; mp3 '+(document.createElement('audio').canPlayType('audio/mpeg')||'no')+'; '+navigator.userAgent.slice(0,90));
     if(!ac&&A)ac=new A();
+    out('context',true,'state '+ac.state+', rate '+ac.sampleRate+', '+sysvol());
     say1('1. WebAudio oscillator (no files)');
     try{const st0=ac.state;await timeout(ac.resume(),3000,'resume');const o=ac.createOscillator(),g=ac.createGain();g.gain.value=.3;o.frequency.value=600;o.connect(g);g.connect(ac.destination);o.start();await wait(1500);o.stop();out('1 oscillator',true,'state '+st0+' -> '+ac.state)}catch(e){out('1 oscillator',false,e.message||e)}
     await wait(1200);
@@ -262,6 +264,11 @@ if(cast.framework.system.EventType.SENDER_CONNECTED){
   ctx.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED,()=>{status('Disconnected');setTimeout(()=>{try{ctx.stop()}catch(e){}},30000)});
 }
 status('Ready');
+// Cast's own media player test: sender loads media 'marvin:beep' (made here, played as a blob URL) or a small data: URL
+try{if(ctx.getPlayerManager){const pm=ctx.getPlayerManager();
+  pm.setMessageInterceptor(cast.framework.messages.MessageType.LOAD,req=>{try{if(req.media&&req.media.contentId==='marvin:beep'){req.media.contentId=URL.createObjectURL(new Blob([tone(1.5,700)],{type:'audio/wav'}));req.media.contentType='audio/wav';req.media.streamType='BUFFERED'}reply('player_load',{id:String(req.media&&req.media.contentId||'').slice(0,40),ct:req.media&&req.media.contentType,len:String(req.media&&req.media.contentId||'').length})}catch(e){reply('player_load_error',{error:String(e).slice(0,120)})}return req});
+  const E=cast.framework.events.EventType;['PLAYER_LOAD_COMPLETE','PLAYING','ENDED','ERROR','BUFFERING'].forEach(k=>{if(E[k])pm.addEventListener(E[k],e=>{const o={ev:k};if(e&&e.detailedErrorCode)o.code=e.detailedErrorCode;if(e&&e.reason)o.reason=e.reason;reply('player_event',o)})})}}catch(e){reply('player_setup_error',{error:String(e).slice(0,120)})}
+try{const SE=cast.framework.system.EventType;if(SE&&SE.SYSTEM_VOLUME_CHANGED)ctx.addEventListener(SE.SYSTEM_VOLUME_CHANGED,e=>reply('system_volume',{data:JSON.stringify(e&&e.data||{}).slice(0,100)}))}catch(e){}
 const opts=new cast.framework.CastReceiverOptions();opts.disableIdleTimeout=false;opts.maxInactivity=3600; // development value; lower when published
 ctx.start(opts);
 </script></body></html>
