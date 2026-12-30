@@ -11,7 +11,7 @@ Test cards are made-up text. Anything marked email, diary, notes or reminders is
 <div id="st">Starting…</div>
 <button id="b0">Cast to TV</button><google-cast-launcher></google-cast-launcher>
 <div>
-<button id="b1">Send test card</button><button id="b2">Send test voice (beeps)</button><button id="b3">Try a blocked card</button><button id="b5">Send test presentation</button><button id="b6">TV sound test (no data sent)</button><button id="b4">Clear</button>
+<button id="b1">Send test card</button><button id="b2">Send test voice (beeps)</button><button id="b3">Try a blocked card</button><button id="b5">Send test presentation</button><button id="b6">TV sound test (no data sent)</button><button id="b7">Sound via Cast media player</button><button id="b4">Clear</button>
 </div><pre id="log"></pre>
 <script>
 const NS='urn:x-cast:marvin.screen',APP=new URLSearchParams(location.search).get('app')||'D076792A';
@@ -66,6 +66,21 @@ b2.onclick=say;
 b3.onclick=()=>send({type:'card',kind:'email',title:'x',body:'x'});
 b5.onclick=()=>{listen();send({type:'presentation',id:'t1',kind:'Test',heard:'Marvin, test the screens.',reply:'Two made-up scenes.',panels:[{id:1,kind:'text',label:'Made up',text:'Scene one: plain text.'},{id:2,kind:'number',label:'Number',value:'42',unit:'units',line:'Made-up number'},{id:3,kind:'text',label:'Made up',text:'Scene two: second slide, appears after 12 seconds.'}],scenes:[{panels:[1,2]},{panels:[3]}]})};
 b6.onclick=()=>{listen();send({type:'audiotest'})};
+function wav8(){ // 0.5 s, 8 kHz, 8-bit mono beep: about 4 KB, small enough for one Cast message
+  const r=8000,n=r/2,b=new ArrayBuffer(44+n),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+  w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,r,true);v.setUint32(28,r,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);
+  for(let i=0;i<n;i++)v.setUint8(44+i,128+Math.round(Math.sin(2*Math.PI*800*i/r)*60));
+  return new Uint8Array(b)}
+async function loadMedia(label,contentId){
+  const s=sess();if(!s)return log('Not connected to a TV.');listen();
+  try{const mi=new chrome.cast.media.MediaInfo(contentId,'audio/wav');mi.streamType=chrome.cast.media.StreamType.BUFFERED;
+    const req=new chrome.cast.media.LoadRequest(mi);req.autoplay=true;
+    await s.loadMedia(req);log(label+': loadMedia accepted by the TV')}
+  catch(e){log(label+': loadMedia failed: '+(typeof e==='string'?e:JSON.stringify(e)))}}
+b7.onclick=async()=>{listen();
+  await loadMedia('Media player test 1 (TV makes its own beep)','marvin:beep');
+  await new Promise(r=>setTimeout(r,4000));
+  await loadMedia('Media player test 2 (beep sent as data URL)','data:audio/wav;base64,'+b64(wav8()))};
 b4.onclick=()=>send({type:'clear'});
 </script>
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
