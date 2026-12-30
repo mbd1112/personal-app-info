@@ -11,7 +11,7 @@ Test cards are made-up text. Anything marked email, diary, notes or reminders is
 <div id="st">Starting…</div>
 <button id="b0">Cast to TV</button><google-cast-launcher></google-cast-launcher>
 <div>
-<button id="b1">Send test card</button><button id="b2">Send test voice (beeps)</button><button id="b3">Try a blocked card</button><button id="b5">Send test presentation</button><button id="b4">Clear</button>
+<button id="b1">Send test card</button><button id="b2">Send test voice (beeps)</button><button id="b3">Try a blocked card</button><button id="b5">Send test presentation</button><button id="b6">TV sound test (no data sent)</button><button id="b4">Clear</button>
 </div><pre id="log"></pre>
 <script>
 const NS='urn:x-cast:marvin.screen',APP=new URLSearchParams(location.search).get('app')||'D076792A';
@@ -42,11 +42,12 @@ document.getElementById('b0').onclick=async()=>{
   try{await cast.framework.CastContext.getInstance().requestSession();log('Cast to TV: session started')}
   catch(e){log('Cast to TV error code: '+(typeof e==='string'?e:JSON.stringify(e)));st('Cast to TV failed. Error code: '+(typeof e==='string'?e:JSON.stringify(e)))}};
 function sess(){return cast.framework.CastContext.getInstance().getCurrentSession()}
-function send(m){const s=sess();if(!s){log('Not connected to a TV.');return}
-  if(m.type==='card'&&BLOCKED.test(m.kind||'')){log('Refused here: kind "'+m.kind+'" never goes to a cast screen.');return}
-  const str=JSON.stringify(m);if(str.length>60000){log('Message too big ('+str.length+')');return}
-  s.sendMessage(NS,m).then(()=>log('sent '+m.type),e=>log('send failed '+JSON.stringify(e)))}
-function listen(){const s=sess();if(s&&!s._m){s._m=1;s.addMessageListener(NS,(ns,msg)=>log('TV says '+msg))}}
+async function send(m){const s=sess();if(!s){log('Not connected to a TV.');return false}
+  if(m.type==='card'&&BLOCKED.test(m.kind||'')){log('Refused here: kind "'+m.kind+'" never goes to a cast screen.');return false}
+  const str=JSON.stringify(m);if(str.length>60000){log('Message too big ('+str.length+')');return false}
+  try{await s.sendMessage(NS,m);if(m.type!=='say_chunk')log('sent '+m.type);return true}
+  catch(e){log('send failed ('+m.type+(m.n!=null?' '+m.n:'')+', '+str.length+' chars): '+(typeof e==='string'?e:JSON.stringify(e)));return false}}
+function listen(){const s=sess();if(s&&!s._m){s._m=1;s.addMessageListener(NS,(ns,msg)=>log('TV says '+(typeof msg==='string'?msg:JSON.stringify(msg))))}}
 function wav(){ // 3 seconds of rising beeps, 16-bit mono 16 kHz, made here. Proves audio can travel over Cast.
   const r=16000,n=r*3,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
   w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,r,true);v.setUint32(28,r*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
@@ -54,13 +55,17 @@ function wav(){ // 3 seconds of rising beeps, 16-bit mono 16 kHz, made here. Pro
   return new Uint8Array(b)}
 function b64(u){let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)}
 async function say(){const s=sess();if(!s)return log('Not connected to a TV.');listen();
-  const all=b64(wav()),id='t'+Date.now(),size=40000,parts=[];for(let i=0;i<all.length;i+=size)parts.push(all.slice(i,i+size));
-  send({type:'say_start',id,chunks:parts.length});for(let i=0;i<parts.length;i++)send({type:'say_chunk',id,n:i,data:parts[i]});send({type:'say_end',id});
-  log('voice sent in '+parts.length+' chunks, '+all.length+' bytes')}
+  const all=b64(wav()),id='t'+Date.now(),size=8000,parts=[];for(let i=0;i<all.length;i+=size)parts.push(all.slice(i,i+size));
+  log('voice: '+all.length+' chars in '+parts.length+' chunks of up to '+size);
+  if(!await send({type:'say_start',id,chunks:parts.length}))return log('Stopped: say_start failed');
+  for(let i=0;i<parts.length;i++){let ok=await send({type:'say_chunk',id,n:i,data:parts[i]});if(!ok){await new Promise(r=>setTimeout(r,300));ok=await send({type:'say_chunk',id,n:i,data:parts[i]})}
+    if(!ok)return log('Stopped: chunk '+(i+1)+' of '+parts.length+' would not send, so nothing will play')}
+  log('all '+parts.length+' chunks sent');await send({type:'say_end',id})}
 b1.onclick=()=>{listen();send({type:'card',kind:'Test',title:'Marvin cast test',body:'If you can read this on the TV, the Cast connection works. This is made-up text.',heard:'Marvin, test the screen.',reply:'Loud and clear.'})};
 b2.onclick=say;
 b3.onclick=()=>send({type:'card',kind:'email',title:'x',body:'x'});
 b5.onclick=()=>{listen();send({type:'presentation',id:'t1',kind:'Test',heard:'Marvin, test the screens.',reply:'Two made-up scenes.',panels:[{id:1,kind:'text',label:'Made up',text:'Scene one: plain text.'},{id:2,kind:'number',label:'Number',value:'42',unit:'units',line:'Made-up number'},{id:3,kind:'text',label:'Made up',text:'Scene two: second slide, appears after 12 seconds.'}],scenes:[{panels:[1,2]},{panels:[3]}]})};
+b6.onclick=()=>{listen();send({type:'audiotest'})};
 b4.onclick=()=>send({type:'clear'});
 </script>
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
