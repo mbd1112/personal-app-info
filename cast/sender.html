@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Marvin Cast sender (test)</title>
+<style>body{margin:0;padding:20px;background:#0a111d;color:#e8eef7;font-family:system-ui,sans-serif}
+button{font-size:18px;padding:14px 20px;margin:6px 6px 6px 0;border-radius:999px;border:1px solid #2d4163;background:#111b2b;color:#e8eef7}
+google-cast-launcher{display:inline-block;width:44px;height:44px;--connected-color:#6ee7c8;--disconnected-color:#9fb0c6;vertical-align:middle}
+pre{background:#111b2b;border-radius:12px;padding:12px;white-space:pre-wrap;min-height:120px}.m{color:#9fb0c6}</style></head><body>
+<h2>Marvin Cast sender (test page)</h2>
+<p class="m">Holds no private data. Needs the Cast app ID from the Cast console: open this page as <code>?app=XXXXXXXX</code>.
+Test cards are made-up text. Anything marked email, diary, notes or reminders is refused here and again on the TV.</p>
+<google-cast-launcher></google-cast-launcher>
+<div>
+<button id="b1">Send test card</button><button id="b2">Send test voice (beeps)</button><button id="b3">Try a blocked card</button><button id="b5">Send test presentation</button><button id="b4">Clear</button>
+</div><pre id="log">Waiting for the Cast framework…</pre>
+<script>
+const NS='urn:x-cast:marvin.screen',APP=new URLSearchParams(location.search).get('app');
+const BLOCKED=/^(email|mail|diary|calendar|notes?|reminders?|private)$/i;
+const log=t=>{const l=document.getElementById('log');l.textContent=new Date().toLocaleTimeString()+'  '+t+'\n'+l.textContent};
+window.__onGCastApiAvailable=ok=>{
+  if(!ok)return log('Cast framework not available (needs Chrome, and an https page or localhost).');
+  if(!APP)return log('No app ID: add ?app=YOUR_APP_ID to the address.');
+  cast.framework.CastContext.getInstance().setOptions({receiverApplicationId:APP,autoJoinPolicy:chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED});
+  log('Ready. Tap the Cast button, choose the TV.');
+};
+function sess(){return cast.framework.CastContext.getInstance().getCurrentSession()}
+function send(m){const s=sess();if(!s){log('Not connected to a TV.');return}
+  if(m.type==='card'&&BLOCKED.test(m.kind||'')){log('Refused here: kind "'+m.kind+'" never goes to a cast screen.');return}
+  const str=JSON.stringify(m);if(str.length>60000){log('Message too big ('+str.length+')');return}
+  s.sendMessage(NS,m).then(()=>log('sent '+m.type),e=>log('send failed '+JSON.stringify(e)))}
+function listen(){const s=sess();if(s&&!s._m){s._m=1;s.addMessageListener(NS,(ns,msg)=>log('TV says '+msg))}}
+function wav(){ // 3 seconds of rising beeps, 16-bit mono 16 kHz, made here. Proves audio can travel over Cast.
+  const r=16000,n=r*3,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,r,true);v.setUint32(28,r*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++){const t=i/r,f=440+((t*3)|0)*220,on=(t*4)%1<.7;v.setInt16(44+i*2,on?Math.sin(2*Math.PI*f*t)*9000:0,true)}
+  return new Uint8Array(b)}
+function b64(u){let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)}
+async function say(){const s=sess();if(!s)return log('Not connected to a TV.');listen();
+  const all=b64(wav()),id='t'+Date.now(),size=40000,parts=[];for(let i=0;i<all.length;i+=size)parts.push(all.slice(i,i+size));
+  send({type:'say_start',id,chunks:parts.length});for(let i=0;i<parts.length;i++)send({type:'say_chunk',id,n:i,data:parts[i]});send({type:'say_end',id});
+  log('voice sent in '+parts.length+' chunks, '+all.length+' bytes')}
+b1.onclick=()=>{listen();send({type:'card',kind:'Test',title:'Marvin cast test',body:'If you can read this on the TV, the Cast connection works. This is made-up text.',heard:'Marvin, test the screen.',reply:'Loud and clear.'})};
+b2.onclick=say;
+b3.onclick=()=>send({type:'card',kind:'email',title:'x',body:'x'});
+b5.onclick=()=>{listen();send({type:'presentation',id:'t1',kind:'Test',heard:'Marvin, test the screens.',reply:'Two made-up scenes.',panels:[{id:1,kind:'text',label:'Made up',text:'Scene one: plain text.'},{id:2,kind:'number',label:'Number',value:'42',unit:'units',line:'Made-up number'},{id:3,kind:'text',label:'Made up',text:'Scene two: second slide, appears after 12 seconds.'}],scenes:[{panels:[1,2]},{panels:[3]}]})};
+b4.onclick=()=>send({type:'clear'});
+</script>
+<script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
+</body></html>
